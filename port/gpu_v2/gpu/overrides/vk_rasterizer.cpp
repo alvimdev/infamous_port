@@ -825,7 +825,7 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
     IssTemporal::Probe(instance);
     {
         // The card's video memory (largest device-local heap) for the huge read window
-        // (ClampHugeRead, buffer_cache.h): whole tables when it fits, the 64 MB cut below 7 GB.
+        // (ClampHugeRead, buffer_cache.h): whole tables from 10 GB, 1024 MB from 7 GB, 64 MB below.
         const auto props = instance.GetPhysicalDevice().getMemoryProperties();
         u64 vram = 0;
         for (u32 i = 0; i < props.memoryHeapCount; ++i)

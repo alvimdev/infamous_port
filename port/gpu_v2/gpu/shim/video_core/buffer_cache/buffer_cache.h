@@ -82,9 +82,16 @@ struct QueueContext {
 ///  - less: 64 MB. The whole table does not fit on 4 GB cards (ErrorOutOfDeviceMemory in Seattle
 ///    combat, HayatoG/iss_pc#855); these cards get the night lighting limitation instead of a crash.
 /// Unknown video memory (0) keeps the old default, 64.
+/// 2026-11-29: 8 GB cards (7 to 10 GB) get 1024 MB, the launcher's "Medium" night lighting, instead
+/// of the whole table. Whole, the arena held 3062 MB for the entire session on an RX 6600 (8176 MB,
+/// Windows): VRAM sat at the driver's budget (usage == budget_now, 6.3 GB), the automatic texture
+/// budget stayed at its 512 MB floor and 278k textures were collected in 90 minutes (texture
+/// flicker, hitches when streaming a new district). The whole table stays the default at 10 GB and up.
 inline std::atomic<u64> g_iss_vram_bytes{0};
 inline u64 HugeReadAutoWindow(u64 vram) {
-    return vram >= (u64{7} << 30) ? 0 : u64{64} << 20;
+    if (vram >= (u64{10} << 30)) return 0;
+    if (vram >= (u64{7} << 30)) return u64{1024} << 20;
+    return u64{64} << 20;
 }
 inline u64 ClampHugeRead(u64 size, bool written) {
     static const u64 window = [] {

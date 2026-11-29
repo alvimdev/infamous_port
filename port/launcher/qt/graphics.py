@@ -158,8 +158,8 @@ class Graphics(QObject):
         value = self.settings.get(key, tlg_run.DEFAULT_SETTINGS.get(key))
         default = tlg_run.DEFAULT_SETTINGS.get(key)
         if key == 'v2_lighting_read_window':
-            # 'auto' (2026-11-22): the game picks by the card's video memory (whole table at 7 GB and
-            # up, 64 MB below); '0' and '1024' force a value (infamous_run.renderer_v2_env).
+            # 'auto' (2026-11-22, 2026-11-29): the game picks by the card's video memory (whole table
+            # at 10 GB and up, 1024 MB from 7 GB, 64 MB below); '0' and '1024' force a value (infamous_run.renderer_v2_env).
             value = value if value in ('auto', '0', '1024') else 'auto'
             row.update(disabled=not self._renderer_v2(), changed=value != 'auto')
             default = 'auto'

@@ -269,7 +269,14 @@ void TextureCache::RefreshGcLimits() {
             const u64 low = low_setting > 0 ? u64(low_setting) << 20
                                             : std::max<u64>(1536ull << 20, total / 10);
             const u64 floor = 512ull << 20;
-            const u64 hold = std::max<u64>(image_bytes, floor);
+            // 2026-11-29: the hold is taken once, when RAM first runs low, and kept until it is
+            // available again. Taken at every refresh, it followed the images down after each
+            // collection and never back up: with RAM held elsewhere (freeing VRAM textures on a
+            // discrete card gives almost none back) the cache shrank to the floor and textures were
+            // deleted and uploaded again every frame (RX 6600, 16 GB: 30 MB available, 1.2k textures
+            // collected per 15 s).
+            if (ram_guard_hold == 0) ram_guard_hold = std::max<u64>(image_bytes, floor);
+            const u64 hold = ram_guard_hold;
             if (avail < low / 2) {
                 state = 2;
                 critical_gc_memory = std::min<u64>(critical_gc_memory, hold);
@@ -287,6 +294,7 @@ void TextureCache::RefreshGcLimits() {
                              (unsigned long long)(low >> 20), (unsigned long long)(image_bytes >> 20));
             }
         }
+        if (state == 0) ram_guard_hold = 0;
         last_state = state;
     }
     pressure_gc_memory = std::min(pressure_gc_memory, critical_gc_memory);

@@ -2064,8 +2064,8 @@
     "pt": "Qualidade da iluminação noturna"
   },
   "gfx_what_v2_lighting_read_window": {
-    "en": "How much video memory the city's night lights may use (renderer v2). Automatic gives full quality on graphics cards with 7 GB of video memory or more (about 2.5 GB used) and a lighter version on smaller cards so they don't run out of memory; night lights are then a little less accurate. Full always uses full quality. Medium (1 GB) saves video memory.",
-    "pt": "Quanta memória de vídeo as luzes noturnas da cidade podem usar (renderer v2). Automático dá qualidade total em placas com 7 GB de memória de vídeo ou mais (cerca de 2,5 GB usados) e uma versão mais leve em placas menores, para não faltar memória; as luzes noturnas ficam um pouco menos precisas. Total usa sempre a qualidade total. Média (1 GB) economiza memória de vídeo."
+    "en": "How much video memory the city's night lights may use (renderer v2). Automatic gives full quality on graphics cards with 10 GB of video memory or more (about 2.5 GB used), Medium (1 GB) on 7 to 10 GB cards so textures keep room, and a lighter version on smaller cards so they don't run out of memory; night lights are then a little less accurate. Full always uses full quality. Medium (1 GB) saves video memory.",
+    "pt": "Quanta memória de vídeo as luzes noturnas da cidade podem usar (renderer v2). Automático dá qualidade total em placas com 10 GB de memória de vídeo ou mais (cerca de 2,5 GB usados), Média (1 GB) em placas de 7 a 10 GB para sobrar espaço para as texturas, e uma versão mais leve em placas menores, para não faltar memória; as luzes noturnas ficam um pouco menos precisas. Total usa sempre a qualidade total. Média (1 GB) economiza memória de vídeo."
   },
   "guides_hover": {
     "en": "Point at a line in the list to circle its buttons on the controller; click a line to keep it circled.",
