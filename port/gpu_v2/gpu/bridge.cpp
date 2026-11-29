@@ -700,9 +700,12 @@ void IssPinCommandProcessor() {
         offset += info->Size;
     }
     // 2026-11-29: the reserved core costs the guest threads one physical core of their own.
-    // With few cores that is a large share (a 4-core Xeon or i5 keeps 3 for the game's job
-    // threads, which also feed the command processor), so small CPUs leave it unpinned:
-    // ISS_CP_CPU_MIN_CORES=N (default 6) physical cores in group 0 at least.
+    // With few cores that is a large share, so small CPUs leave it unpinned:
+    // ISS_CP_CPU_MIN_CORES=N (default 8) physical cores in group 0 at least. Measured on a
+    // Ryzen 5 5500 (6 cores/12 threads, RX 6600, 30 FPS limit), same build and save, one session
+    // each: pinned (fallback to logical 11), windows of 1400+ draws per frame ran at 19 FPS
+    // (p99 71 ms, 13% of frames over 50 ms); unpinned, 42 such windows held 29.8 FPS (p99 40 ms,
+    // 0.6% over 50 ms) and the GPU went from 24% to 38% busy.
     unsigned max_efficiency = 0;
     std::vector<unsigned> cores;
     for (const auto& set : sets) {
@@ -712,7 +715,7 @@ void IssPinCommandProcessor() {
     }
     const long min_cores = [] {
         const char* v = std::getenv("ISS_CP_CPU_MIN_CORES");
-        return v && *v ? std::strtol(v, nullptr, 10) : 6L;
+        return v && *v ? std::strtol(v, nullptr, 10) : 8L;
     }();
     if (static_cast<long>(cores.size()) < min_cores) {
         std::fprintf(stderr, "PORT_TUNING cp_cpu skipped: %zu physical cores (ISS_CP_CPU_MIN_CORES=%ld)\n",
