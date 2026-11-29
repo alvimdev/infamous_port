@@ -1931,6 +1931,34 @@ void TextureCache::GarbageCollectImages() {
                          (unsigned long long)(buffer_cache.ArenaReasonBytes(2) >> 20));
         }
         {
+            // 2026-11-29: what VMA holds per heap against what the driver reports the process
+            // uses there. VRAM_BREAKDOWN's "other" grew 2.4 -> 4.0 GB in a 50 minute session (RX
+            // 6600, Windows) while the buffers and images VMA tracks stayed flat: driver_only
+            // (usage - VMA blocks) separates driver objects (pipelines, shader code, descriptor
+            // pools) from renderer allocations nobody counts. Same period as this report.
+            VmaBudget budgets[VK_MAX_MEMORY_HEAPS] = {};
+            const VkPhysicalDeviceMemoryProperties* props = nullptr;
+            vmaGetMemoryProperties(instance.GetAllocator(), &props);
+            vmaGetHeapBudgets(instance.GetAllocator(), budgets);
+            std::fprintf(stderr, "MEMORY_CENSUS pipelines_created=%llu",
+                         (unsigned long long)Common::Perf::Total(Common::Perf::PipelineCreates));
+            for (u32 h = 0; props && h < props->memoryHeapCount; ++h) {
+                const auto& b = budgets[h];
+                const u64 usage = b.usage, blocks = b.statistics.blockBytes;
+                std::fprintf(stderr,
+                             " | heap%u %s usage=%llu MB vma_blocks=%llu MB (%u) vma_allocs=%llu MB (%u) "
+                             "driver_only=%llu MB",
+                             h,
+                             (props->memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) ? "vram" : "ram",
+                             (unsigned long long)(usage >> 20), (unsigned long long)(blocks >> 20),
+                             b.statistics.blockCount,
+                             (unsigned long long)(b.statistics.allocationBytes >> 20),
+                             b.statistics.allocationCount,
+                             (unsigned long long)((usage > blocks ? usage - blocks : 0) >> 20));
+            }
+            std::fputc('\n', stderr);
+        }
+        {
             unsigned long long n[5] = {};
             Vulkan::IssNativeTableSizes(n);
             std::fprintf(stderr, "NATIVE_TABLES materials=%llu dying=%llu dynamic_states=%llu compute=%llu dying=%llu\n",

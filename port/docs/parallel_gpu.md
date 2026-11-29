@@ -747,3 +747,78 @@ Opt-in (A/B, then candidates for the default):
   in the background (covers a driver cache lost to an update, costs CPU time while playing).
 - `TLG_RESEED_WORKER_CACHES=1`: the compiler threads' pipeline caches are merged with the main
   cache again after each burst (the merge runs on the GPU command thread).
+
+## Renderer v2 on a 6-core CPU: command processor pinning and per-draw cost (2026-11-29)
+
+The notes above are for this port's renderer. These are for renderer v2 (`port/gpu_v2`), the
+launcher default, measured on a Ryzen 5 5500 (6 cores/12 threads), RX 6600 8 GB, 16 GB RAM,
+Windows. CUSA00223 01.07, 1080p, 30 FPS limit, repo-built package with the pipeline cache on
+(~9.9k pipelines preloaded). Numbers come from the `FRAME_PACE`, `FAST_DRAW`, `GPU_FRAME_MS` and
+`GPU_PRESENT` lines, grouped by draws per frame (15 s windows).
+
+### Frame time follows the draw count
+
+Before the pinning change, the Sunny 11-24 beta and the repo build behaved the same. Up to
+~1400 draws per frame both held the 30 FPS limit. From 1400 up (fights with many D.U.P.
+soldiers, some cutscenes, averaging 2000-2600 draws per frame), frames took 90-100 ms (~10 FPS)
+with the GPU 8-20% busy. The CPU showed ~50% in total while one thread was the limit.
+
+### Pinning the command processor (`ISS_CP_CPU`)
+
+`defaults.env` asks for logical processor 14 (from the Castlesea import). On this 12-thread CPU
+the fallback picks logical 11 and takes its whole physical core away from the guest threads.
+A/B, same build and save, one session each, `ISS_DRAW_CYCLES=1` in both:
+
+| | pinned (`ISS_CP_CPU=14`) | unpinned (`ISS_CP_CPU=`) |
+|---|---|---|
+| Average FPS | 24.8 | 29.6 (limit 30) |
+| Frames over 50 ms | 13.0% | 0.6% |
+| Windows with 1400+ draws/frame | 5, 19.2 FPS, p99 71 ms | 42, 29.8 FPS, p99 40 ms |
+| GPU busy in those windows | 24% | 38% |
+
+Caveat: one session each. The Sunny 11-24 beta does not pin (no `cp_cpu` line), yet it also ran
+its 1400+ windows (2643 draws/frame on average, 5 windows, 10 minutes) at ~10 FPS. Its package
+differs in `frames_ahead=1`, `guest_sync_barriers=1` and `wave_memory_barriers=1`, so pinning
+is not the only factor. Repeat the A/B (alternating sessions, same fight) before reading more
+into it.
+
+On Windows, `IssPinCommandProcessor` now pins only from `ISS_CP_CPU_MIN_CORES` (default 8)
+physical cores up, and never on an efficiency core. Linux is unchanged (TODO in `bridge.cpp`: no
+in-game test there). CPUs with 8 or more cores, including dual-channel Xeon E5 kits, still need
+an A/B before their default changes.
+
+### Where a direct draw's CPU time goes (`ISS_DRAW_CYCLES=1`)
+
+Full path, without `between` or `skipped`: ~49-51k TSC cycles per draw (~14 µs at 3.6 GHz).
+
+| Phase | Share |
+|---|---|
+| `bind_res` (textures, samplers, buffers) | 44-50% |
+| `record` | 7-16% |
+| `pipeline` | 8% |
+| `prepare_rt` + `begin_rend` | 6-7% |
+| `vertex` + `index` | 7-8% |
+
+This is the same picture as the second pass above (texture and buffer binding first).
+`between` also counts idle time, so it does not measure command processor load. `FAST_DRAW` took
+55-74% of the draws.
+
+### Candidates for renderer v2, cheapest first
+
+All are already in the tree and switch from `defaults.env` without a rebuild. Each one needs a
+fixed scene, the FPS limit off and one change at a time:
+
+1. `ISS_DRAW_PIPE=1`, then `ISS_DRAW_PIPE_FAST=1`: the two-stage draw pipeline (stage B records
+   the draws, `bind_res` included). This port's renderer measured +18-19% with it, also on
+   4 cores/8 threads (see the two-stage draw pipeline section). It is off in v2 with no recorded
+   measurement. Watch for the guest heap corruption this port fixed on 2026-10-01 (GPU idle
+   before deferred fences).
+2. `ISS_CP_SPLIT=1`: an asynchronous compute worker. inFAMOUS sends ~1200 small compute jobs per
+   frame, and v2 interleaves them on the graphics command processor (`asc_yield_packets=16`).
+3. `ISS_TUNING=...,late_protect=1,parallel_protect=1`: guest write faults (`FAULT_WINDOW` ~100k
+   per 15 s) take their protection system calls out of the region lock and run them in parallel.
+4. `ISS_FRAMES_AHEAD=1`: the Sunny beta uses it, the repo default is 0.
+
+Code work after those, if `bind_res` still leads: the scout (`AmdGpu::Scout`, on by default)
+also resolving the T#/S#/V# sharps and vertex inputs, as this port's draw preparation workers do
+(+3% and +5.5% there).

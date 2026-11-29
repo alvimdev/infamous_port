@@ -661,6 +661,13 @@ uint64_t IssImageBase() { return host.image_base; }
 #ifndef _WIN32
 // Linux: the command processor thread alone on logical processor L (the other threads keep
 // their affinity: CPU sets have no Linux equivalent that excludes a core from a process).
+// TODO(2026-11-29): recommended, not done: the Windows path below now leaves CPUs with fewer than
+// ISS_CP_CPU_MIN_CORES (default 8) physical cores unpinned and never picks an efficiency core,
+// after an A/B on a 6-core Ryzen where pinning cost 19 vs 29.8 FPS in heavy scenes. The same
+// rule here would count physical cores (topology/core_id + physical_package_id) and skip slow
+// cores (cpu_capacity or cpuinfo_max_freq). No in-game test was run on Linux: pinning here only
+// moves the command processor and does not take the core from the other threads, so the
+// Windows result may not carry over. Measure before changing.
 void IssPinCommandProcessor() {
     const char* value = std::getenv("ISS_CP_CPU");
     if (!value || !*value) return;
@@ -688,27 +695,56 @@ void IssPinCommandProcessor() {
         std::fprintf(stderr, "PORT_TUNING cp_cpu failed: no CPU set information\n");
         return;
     }
-    struct Set { ULONG id; unsigned core; unsigned logical; unsigned group; };
+    struct Set { ULONG id; unsigned core; unsigned logical; unsigned group; unsigned efficiency; };
     std::vector<Set> sets;
     for (size_t offset = 0; offset < length;) {
         const auto* info = reinterpret_cast<const SYSTEM_CPU_SET_INFORMATION*>(buffer.data() + offset);
         if (info->Type == CpuSetInformation) {
             sets.push_back({info->CpuSet.Id, info->CpuSet.CoreIndex,
-                            info->CpuSet.LogicalProcessorIndex, info->CpuSet.Group});
+                            info->CpuSet.LogicalProcessorIndex, info->CpuSet.Group,
+                            info->CpuSet.EfficiencyClass});
         }
         offset += info->Size;
     }
+    // 2026-11-29: the reserved core costs the guest threads one physical core of their own.
+    // With few cores that is a large share, so small CPUs leave it unpinned:
+    // ISS_CP_CPU_MIN_CORES=N (default 8) physical cores in group 0 at least. Measured on a
+    // Ryzen 5 5500 (6 cores/12 threads, RX 6600, 30 FPS limit), same build and save, one session
+    // each: pinned (fallback to logical 11), windows of 1400+ draws per frame ran at 19 FPS
+    // (p99 71 ms, 13% of frames over 50 ms); unpinned, 42 such windows held 29.8 FPS (p99 40 ms,
+    // 0.6% over 50 ms) and the GPU went from 24% to 38% busy.
+    unsigned max_efficiency = 0;
+    std::vector<unsigned> cores;
+    for (const auto& set : sets) {
+        if (set.group != 0) continue;
+        max_efficiency = std::max(max_efficiency, set.efficiency);
+        if (std::find(cores.begin(), cores.end(), set.core) == cores.end()) cores.push_back(set.core);
+    }
+    const long min_cores = [] {
+        const char* v = std::getenv("ISS_CP_CPU_MIN_CORES");
+        return v && *v ? std::strtol(v, nullptr, 10) : 8L;
+    }();
+    if (static_cast<long>(cores.size()) < min_cores) {
+        std::fprintf(stderr, "PORT_TUNING cp_cpu skipped: %zu physical cores (ISS_CP_CPU_MIN_CORES=%ld)\n",
+                     cores.size(), min_cores);
+        return;
+    }
+    // Hybrid CPUs (Intel 12th gen and later) number their efficiency cores last: the command
+    // processor, the frame rate limit, must never be pinned there. Only the fastest class counts.
+    const auto fast = [&](const Set& set) { return set.group == 0 && set.efficiency == max_efficiency; };
     const Set* mine = nullptr;
     for (const auto& set : sets) {
-        if (set.group == 0 && set.logical == wanted) mine = &set;
+        if (fast(set) && set.logical == wanted) mine = &set;
     }
-    // A CPU with fewer logical processors than asked (ISS_CP_CPU=14 on a 6-core/12-thread CPU):
-    // the last one of group 0, so the command processor still gets a core of its own.
+    // A CPU with fewer logical processors than asked (ISS_CP_CPU=14 on a 6-core/12-thread CPU),
+    // or logical processor L on an efficiency core: the last one of the fastest class in group
+    // 0, so the command processor still gets a fast core of its own.
     if (!mine) {
         for (const auto& set : sets) {
-            if (set.group == 0 && (!mine || set.logical > mine->logical)) mine = &set;
+            if (fast(set) && (!mine || set.logical > mine->logical)) mine = &set;
         }
-        if (mine) std::fprintf(stderr, "PORT_TUNING cp_cpu %ld not found: using %u\n", wanted, unsigned(mine->logical));
+        if (mine) std::fprintf(stderr, "PORT_TUNING cp_cpu %ld not found among the fastest cores: using %u\n",
+                               wanted, unsigned(mine->logical));
     }
     if (!mine) {
         std::fprintf(stderr, "PORT_TUNING cp_cpu failed: logical processor %ld not found\n", wanted);
@@ -722,7 +758,8 @@ void IssPinCommandProcessor() {
         SetProcessDefaultCpuSets(GetCurrentProcess(), others.data(), static_cast<ULONG>(others.size()));
     const ULONG id = mine->id;
     const BOOL thread_ok = SetThreadSelectedCpuSets(GetCurrentThread(), &id, 1);
-    std::fprintf(stderr, "PORT_TUNING cp_cpu=%ld core=%u process_default=%d(%zu sets) thread=%d\n",
-                 wanted, unsigned(mine->core), int(process_ok), others.size(), int(thread_ok));
+    std::fprintf(stderr, "PORT_TUNING cp_cpu=%ld core=%u efficiency=%u/%u process_default=%d(%zu sets) thread=%d\n",
+                 wanted, unsigned(mine->core), mine->efficiency, max_efficiency, int(process_ok),
+                 others.size(), int(thread_ok));
 }
 #endif
