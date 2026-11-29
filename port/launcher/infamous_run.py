@@ -235,6 +235,13 @@ def renderer_v2_env(settings):
                 env[key] = value
     except OSError:
         pass
+    # 2026-11-29: Windows keeps the pipeline cache (BP08). defaults.env turns it off
+    # (BB_PIPELINE_CACHE=0, a Linux tester workaround from 2026-10-27), so packages built from this
+    # repo recompiled every pipeline each session: RX 6600, 3970 to 5968 compiles and 42 to 49 s
+    # of recorder waits per session, against 147 compiles and 2.8 s with the 10.9k pipelines a
+    # Sunny beta (cache on) preloads. A BB_PIPELINE_CACHE set outside the launcher still wins.
+    if os.name == 'nt':
+        env['BB_PIPELINE_CACHE'] = '1'
     env['ISS_GAME_DIR'] = settings['game_dir']
     lighting_window = settings.get('v2_lighting_read_window')
     if lighting_window in ('0', '1024'):
