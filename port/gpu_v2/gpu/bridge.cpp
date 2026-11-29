@@ -661,6 +661,13 @@ uint64_t IssImageBase() { return host.image_base; }
 #ifndef _WIN32
 // Linux: the command processor thread alone on logical processor L (the other threads keep
 // their affinity: CPU sets have no Linux equivalent that excludes a core from a process).
+// TODO(2026-11-29): recommended, not done: the Windows path below now leaves CPUs with fewer than
+// ISS_CP_CPU_MIN_CORES (default 8) physical cores unpinned and never picks an efficiency core,
+// after an A/B on a 6-core Ryzen where pinning cost 19 vs 29.8 FPS in heavy scenes. The same
+// rule here would count physical cores (topology/core_id + physical_package_id) and skip slow
+// cores (cpu_capacity or cpuinfo_max_freq). No in-game test was run on Linux: pinning here only
+// moves the command processor and does not take the core from the other threads, so the
+// Windows result may not carry over. Measure before changing.
 void IssPinCommandProcessor() {
     const char* value = std::getenv("ISS_CP_CPU");
     if (!value || !*value) return;
