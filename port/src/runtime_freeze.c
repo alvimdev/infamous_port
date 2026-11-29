@@ -719,8 +719,8 @@ static void *ram_monitor(void *arg) {
                 }
                 HeapUnlock(heap);
             }
-            printf("HEAP_SIZES heap=%llx busy=%llu MB blocks=%llu walk_ms=%llu top(size x count = MB):",
-                   (unsigned long long)(uintptr_t)heap, busy >> 20, blocks,
+            printf("HEAP_SIZES heap=%llx busy=%llu MB blocks=%llu untabled=%llu MB walk_ms=%llu top(size x count = MB):",
+                   (unsigned long long)(uintptr_t)heap, busy >> 20, blocks, overflow >> 20,
                    (unsigned long long)(GetTickCount64() - t0));
             unsigned long long shown[SHOW] = {0}; int nshown = 0;
             for (int k = 0; k < SHOW; ++k) {
