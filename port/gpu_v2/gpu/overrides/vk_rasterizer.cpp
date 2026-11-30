@@ -3,6 +3,7 @@
 #include "../../../src/iss_warning_budget.h"
 #include <algorithm>
 #include "parallel.h"
+#include "native_census.h"
 #include "native_item_identity.h"
 #include "repeat_census.h"
 #include "unified_memory.h"

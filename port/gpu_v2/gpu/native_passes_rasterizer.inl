@@ -515,6 +515,14 @@ struct Worker {
                 full_pools.pop_front();
             }
         }
+        // ISS_NATIVE_TRIM=1 (native_census.h): reset pools beyond a few are destroyed.
+        namespace nc = ::iss::native_census;
+        while (nc::TrimEnabled() && free_pools.size() > nc::SparePools) {
+            device.destroyDescriptorPool(free_pools.back());
+            free_pools.pop_back();
+            nc::worker_pools.fetch_sub(1, std::memory_order_relaxed);
+            nc::worker_pools_trimmed.fetch_add(1, std::memory_order_relaxed);
+        }
     }
 
     // The use of the segment by this thread (one per segment and thread).
@@ -558,6 +566,7 @@ struct Worker {
                     };
                     if (device.createDescriptorPool(&info, nullptr, &pool) != vk::Result::eSuccess)
                         return {};
+                    ::iss::native_census::worker_pools.fetch_add(1, std::memory_order_relaxed);
                     current_pool = pool;
                 }
             }
@@ -903,7 +912,10 @@ static bool Begin(np::Segment& s, Rec& r, const Template& t) {
             done.push_back(lane->replaced.front().first);
             lane->replaced.pop_front();
         }
-        if (!done.empty()) device.freeCommandBuffers(lane->pool, done);
+        if (!done.empty()) {
+            device.freeCommandBuffers(lane->pool, done);
+            ::iss::native_census::pass_secondaries.fetch_sub(static_cast<std::int64_t>(done.size()), std::memory_order_relaxed);
+        }
     }
     if (!r.cmd) {
         const vk::CommandBufferAllocateInfo info{
@@ -913,6 +925,7 @@ static bool Begin(np::Segment& s, Rec& r, const Template& t) {
         };
         if (device.allocateCommandBuffers(&info, &r.cmd) != vk::Result::eSuccess)
             return false;
+        ::iss::native_census::pass_secondaries.fetch_add(1, std::memory_order_relaxed);
     }
     r.exec_tick.store(0, std::memory_order_relaxed);
     const vk::CommandBufferInheritanceRenderingInfo rendering{
