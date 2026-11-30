@@ -12,6 +12,7 @@
 #include "guest_heap_census.h"
 #include "native_passes.h"
 #include "vram_stats.h"
+#include "native_census.h"
 #include <cstdio>
 #include <cstdlib>
 #include <xxhash.h>
@@ -1957,6 +1958,19 @@ void TextureCache::GarbageCollectImages() {
                              (unsigned long long)((usage > blocks ? usage - blocks : 0) >> 20));
             }
             std::fputc('\n', stderr);
+            namespace nc = ::iss::native_census;
+            std::fprintf(stderr,
+                         "NATIVE_CENSUS segments live=%lld spare=%lld created=%llu | pass_secondaries=%lld | "
+                         "recordings live=%lld spare=%lld created=%llu trimmed=%llu | worker_pools=%lld "
+                         "trimmed=%llu | trim=%d\n",
+                         (long long)nc::segments_live.load(), (long long)nc::segments_spare.load(),
+                         (unsigned long long)nc::segments_created.load(),
+                         (long long)nc::pass_secondaries.load(), (long long)nc::recordings_live.load(),
+                         (long long)nc::recordings_spare.load(),
+                         (unsigned long long)nc::recordings_created.load(),
+                         (unsigned long long)nc::recordings_trimmed.load(),
+                         (long long)nc::worker_pools.load(),
+                         (unsigned long long)nc::worker_pools_trimmed.load(), int(nc::TrimEnabled()));
         }
         {
             unsigned long long n[5] = {};

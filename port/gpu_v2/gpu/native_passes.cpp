@@ -3,6 +3,7 @@
 // Claim/Finish/PublishSpanStart (command processor) and BeforeSubmit (the submitting thread).
 #include <atomic>
 #include "native_passes.h"
+#include "native_census.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -257,17 +258,21 @@ Segment* TakeSegment(Lane& l) {
         l.segments.pop_front();
         s->state.store(Free, std::memory_order_relaxed);
         l.spare.push_back(s);
+        ::iss::native_census::segments_live.fetch_sub(1, std::memory_order_relaxed);
+        ::iss::native_census::segments_spare.fetch_add(1, std::memory_order_relaxed);
     }
     Segment* s;
     if (!l.spare.empty()) {
         s = l.spare.back();
         l.spare.pop_back();
+        ::iss::native_census::segments_spare.fetch_sub(1, std::memory_order_relaxed);
     } else {
         if (l.segments.size() > 16384) {
             stats.no_segment.fetch_add(1, std::memory_order_relaxed);
             return nullptr;
         }
         s = new Segment;
+        ::iss::native_census::segments_created.fetch_add(1, std::memory_order_relaxed);
     }
     s->kind = Kind::Segment;
     s->token = l.tag;
@@ -281,6 +286,7 @@ Segment* TakeSegment(Lane& l) {
     s->executed_tick.store(0, std::memory_order_relaxed);
     s->state.store(Open, std::memory_order_release);
     l.segments.push_back(s);
+    ::iss::native_census::segments_live.fetch_add(1, std::memory_order_relaxed);
     return s;
 }
 

@@ -135,6 +135,7 @@ struct Worker {
                     };
                     if (device.createDescriptorPool(&info, nullptr, &pool) != vk::Result::eSuccess)
                         return {};
+                    ::iss::native_census::worker_pools.fetch_add(1, std::memory_order_relaxed);
                     current_pool = pool;
                 }
             }
@@ -173,11 +174,35 @@ struct Worker {
             r->templates.clear();
             r->arena_reads.clear();
             spare.push_back(r);
+            ::iss::native_census::recordings_live.fetch_sub(1, std::memory_order_relaxed);
+            ::iss::native_census::recordings_spare.fetch_add(1, std::memory_order_relaxed);
             while (!full_pools.empty() && full_pools.front().last_user <= r->seq) {
                 device.resetDescriptorPool(full_pools.front().pool);
                 free_pools.push_back(full_pools.front().pool);
                 full_pools.pop_front();
             }
+        }
+        Trim();
+    }
+
+    // ISS_NATIVE_TRIM=1 (native_census.h): spares beyond what steady play reuses are destroyed,
+    // giving their driver memory back. Only this worker's thread uses its pools.
+    void Trim() {
+        namespace nc = ::iss::native_census;
+        if (!nc::TrimEnabled()) return;
+        while (free_pools.size() > nc::SparePools) {
+            device.destroyDescriptorPool(free_pools.back());
+            free_pools.pop_back();
+            nc::worker_pools.fetch_sub(1, std::memory_order_relaxed);
+            nc::worker_pools_trimmed.fetch_add(1, std::memory_order_relaxed);
+        }
+        while (spare.size() > nc::SpareRecordings) {
+            Recording* r = spare.back();
+            spare.pop_back();
+            device.freeCommandBuffers(pool, r->cmd);
+            delete r;
+            nc::recordings_spare.fetch_sub(1, std::memory_order_relaxed);
+            nc::recordings_trimmed.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
@@ -231,8 +256,10 @@ struct Worker {
         if (!spare.empty()) {
             r = spare.back();
             spare.pop_back();
+            ::iss::native_census::recordings_spare.fetch_sub(1, std::memory_order_relaxed);
         } else {
             r = new Recording;
+            ::iss::native_census::recordings_created.fetch_add(1, std::memory_order_relaxed);
             r->owner = this;
             const vk::CommandBufferAllocateInfo info{
                 .commandPool = pool,
@@ -245,6 +272,7 @@ struct Worker {
         r->next = nullptr;
         r->batch = nullptr;
         r->seq = next_seq++;
+        ::iss::native_census::recordings_live.fetch_add(1, std::memory_order_relaxed);
         return r;
     }
 
@@ -254,6 +282,8 @@ struct Worker {
         r->templates.clear();
         r->arena_reads.clear();
         spare.push_back(r);
+        ::iss::native_census::recordings_live.fetch_sub(1, std::memory_order_relaxed);
+        ::iss::native_census::recordings_spare.fetch_add(1, std::memory_order_relaxed);
     }
 };
 
