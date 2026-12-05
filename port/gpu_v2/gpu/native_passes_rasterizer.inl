@@ -611,6 +611,14 @@ struct Worker {
                 full_pools.pop_front();
             }
         }
+        // ISS_NATIVE_TRIM=1 (native_census.h): reset pools beyond a few are destroyed.
+        namespace nc = ::iss::native_census;
+        while (nc::TrimEnabled() && free_pools.size() > nc::SparePools) {
+            device.destroyDescriptorPool(free_pools.back());
+            free_pools.pop_back();
+            nc::worker_pools.fetch_sub(1, std::memory_order_relaxed);
+            nc::worker_pools_trimmed.fetch_add(1, std::memory_order_relaxed);
+        }
     }
 
     // The use of the segment by this thread (one per segment and thread).
@@ -663,6 +671,7 @@ struct Worker {
                     if (device.createDescriptorPool(&info, nullptr, &pool) != vk::Result::eSuccess)
                         return {};
                     cmd_stats.descriptor_pools.fetch_add(1, std::memory_order_relaxed);
+                    ::iss::native_census::worker_pools.fetch_add(1, std::memory_order_relaxed);
                     current_pool = pool;
                 }
             }

@@ -778,11 +778,18 @@ static void *ram_monitor(void *arg) {
             enum { TOP = 5 };
             unsigned long long guest = 0, priv = 0, small = 0, mapped = 0, image = 0;
             unsigned long long top_size[TOP] = {0}; uintptr_t top_base[TOP] = {0};
+            /* 2026-11-29: private allocations of 1 MB and up by size class (count and committed
+             * MB): a session grew 4 GB of private memory while the five largest stayed the same. */
+            unsigned long long cls_n[4] = {0}, cls_b[4] = {0};
             uintptr_t addr = 0, cur_base = 0; unsigned long long cur_commit = 0, cur_total = 0;
             MEMORY_BASIC_INFORMATION mbi;
             #define RAM_FLUSH_ALLOC() do { \
                 if (cur_base) { \
                     if (cur_total < (1ull << 20)) small += cur_commit; \
+                    else { const int c = cur_total < (16ull << 20) ? 0 : cur_total < (64ull << 20) ? 1 : \
+                                         cur_total < (256ull << 20) ? 2 : 3; \
+                           if (!(cur_base >= 0x1000000000ull && cur_base < 0x1200000000ull)) { \
+                               ++cls_n[c]; cls_b[c] += cur_commit; } } \
                     for (int k = 0; k < TOP; ++k) if (cur_commit > top_size[k]) { \
                         for (int j = TOP - 1; j > k; --j) { top_size[j] = top_size[j-1]; top_base[j] = top_base[j-1]; } \
                         top_size[k] = cur_commit; top_base[k] = cur_base; break; } \
@@ -810,6 +817,9 @@ static void *ram_monitor(void *arg) {
                    guest >> 20, priv >> 20, small >> 20, mapped >> 20, image >> 20);
             for (int k = 0; k < TOP; ++k) printf("%s%llx:%lluMB", k ? "," : "", (unsigned long long)top_base[k], top_size[k] >> 20);
             printf("\n");
+            printf("RAM_SIZES 1-16MB=%llu/%lluMB 16-64MB=%llu/%lluMB 64-256MB=%llu/%lluMB 256MB+=%llu/%lluMB\n",
+                   cls_n[0], cls_b[0] >> 20, cls_n[1], cls_b[1] >> 20, cls_n[2], cls_b[2] >> 20,
+                   cls_n[3], cls_b[3] >> 20);
             /* 2026-11-26: how much of each of the largest allocations is in physical memory (a
              * committed page is only charged to RAM once touched): every 16th page sampled with
              * QueryWorkingSetEx. Diagnostics for the RAM cap work; read only. ISS_RAM_TRACE=1 only. */
