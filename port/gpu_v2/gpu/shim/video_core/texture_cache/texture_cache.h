@@ -592,6 +592,9 @@ private:
     u64 device_guard_memory = 0;
     /// iss: bytes of the registered images (total_used_memory is the whole device's usage).
     u64 image_bytes = 0;
+    /// iss: the image bytes the RAM guard holds the cache to while RAM is low (RefreshGcLimits),
+    /// taken when RAM first runs low; 0 while it is not.
+    u64 ram_guard_hold = 0;
     u64 total_used_samplers = 0;
     u64 trigger_gc_samplers = 0;
     u64 pressure_gc_samplers = 0;
