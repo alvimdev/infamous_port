@@ -11,11 +11,15 @@ import time
 import urllib.error
 import urllib.request
 
-API_URL = 'https://api.github.com/repos/HayatoG/iss_pc/releases/latest'
+# Personal build (alvimdev fork, 2026-12-04): updates come from the fork's releases, which carry
+# the fork's own changes on top of HayatoG/iss_pc. Problem reports (report.py) and the DLSS download
+# (dlss_setup.py) still go to HayatoG/iss_pc.
+UPDATE_REPO = 'alvimdev/infamous_port'
+API_URL = f'https://api.github.com/repos/{UPDATE_REPO}/releases/latest'
 # The newest releases (pre-releases included), newest first: the latest beta is the first pre-release.
-LIST_URL = 'https://api.github.com/repos/HayatoG/iss_pc/releases?per_page=15'
-RELEASES_URL = 'https://github.com/HayatoG/iss_pc/releases/latest'
-RELEASE_PREFIX = 'https://github.com/HayatoG/iss_pc/releases/'
+LIST_URL = f'https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=15'
+RELEASES_URL = f'https://github.com/{UPDATE_REPO}/releases/latest'
+RELEASE_PREFIX = f'https://github.com/{UPDATE_REPO}/releases/'
 TIMEOUT = 10
 
 

@@ -62,7 +62,7 @@ def main():
                 return 0
         except (update_install.InstallError, OSError) as error:
             import ctypes
-            url = 'https://github.com/HayatoG/iss_pc/releases/latest'  # same value as qt/releases.py RELEASES_URL
+            url = 'https://github.com/alvimdev/infamous_port/releases/latest'  # same value as qt/releases.py RELEASES_URL
             if getattr(error, 'kind', '') == 'busy':   # another launcher window, or an update, holds the lock
                 text = ('Outra janela do launcher ou uma atualização está em andamento. Aguarde e tente de novo.\n\n'
                         'Another launcher window or an update is in progress. Wait and try again.')
